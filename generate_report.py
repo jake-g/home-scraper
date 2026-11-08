@@ -455,7 +455,7 @@ def generate_plots(df: pd.DataFrame) -> List[str]:
 
     # Resample to monthly to smooth data
     # We need to set Date as index
-    valid_df.set_index('Date', inplace=True)
+    valid_df = valid_df.set_index('Date')
 
     colors = sns.color_palette('husl', len(top_zips_5))
 

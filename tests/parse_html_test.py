@@ -238,3 +238,19 @@ def test_fallback_address_extraction():
   assert len(data) == 1
   assert data[0]["Address"] == "8888 Test Drive NE, Seattle, WA 98115"
   assert data[0]["Zip"] == "98115"
+
+
+def test_compute_file_sha256_detects_rewritten_html(
+    tmp_path, sample_zillow_html, sample_redfin_html
+):
+  """Verifies SHA-256 stays stable when unchanged and updates on rewrite."""
+  from parse_html import compute_file_sha256
+
+  html_file = tmp_path / "chunk.html"
+  html_file.write_text(sample_zillow_html, encoding="utf-8")
+  h1 = compute_file_sha256(str(html_file))
+  html_file.write_text(sample_zillow_html, encoding="utf-8")
+  assert compute_file_sha256(str(html_file)) == h1
+
+  html_file.write_text(sample_redfin_html, encoding="utf-8")
+  assert compute_file_sha256(str(html_file)) != h1

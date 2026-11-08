@@ -1,7 +1,9 @@
 import argparse
 import glob
+import hashlib
 import logging
 import os
+import pickle
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -17,6 +19,7 @@ logger = logging.getLogger(__name__)
 # CONFIGURATION
 INPUT_FILES_PATTERN = 'listings/*.html'
 DATABASE_OUTPUT_FILE = 'housing_database.tsv'
+HTML_PARSE_CACHE_FILE = '.html_parse_cache.pkl'
 
 # Parsing Rules
 POTENTIAL_PROPERTY_TYPES = [
@@ -334,6 +337,12 @@ def process_historical_html(file_path):
   return extracted_data, stats
 
 
+def compute_file_sha256(file_path: str) -> str:
+  """Computes the SHA-256 hex digest of a file."""
+  with open(file_path, 'rb') as f:
+    return hashlib.sha256(f.read()).hexdigest()
+
+
 def main(args):
   logger.info("Processing historical index*.html files...")
 
@@ -341,7 +350,10 @@ def main(args):
     html_files = glob.glob(args.file)
     logger.info("Processing manually specified file(s): %s", args.file)
   else:
-    html_files = [f for f in glob.glob(INPUT_FILES_PATTERN) if not f.endswith('index.html')]
+    html_files = [
+        f for f in glob.glob(INPUT_FILES_PATTERN)
+        if not f.endswith('index.html')
+    ]
 
   all_data = []
   # Initialize stats with 0
@@ -352,12 +364,40 @@ def main(args):
       'missing_open_house', 'missing_builder'
   ]}
 
+  cache_sig = compute_file_sha256(os.path.abspath(__file__))
+  cache: Dict[str, Tuple[List[Dict[str, Any]], Dict[str, int]]] = {}
+  if os.path.exists(HTML_PARSE_CACHE_FILE):
+    try:
+      with open(HTML_PARSE_CACHE_FILE, 'rb') as f:
+        saved = pickle.load(f)
+      if isinstance(saved, dict) and saved.get('sig') == cache_sig:
+        cache = saved.get('entries', {})
+    except (OSError, pickle.PickleError, EOFError) as e:
+      logger.warning("Ignoring unreadable HTML parse cache: %s", e)
+
+  updated_cache = dict(cache) if args.file else {}
+  cache_hits = 0
   for file in tqdm(html_files, desc="Parsing HTML Pages", unit="page"):
     logger.debug("Parsing %s...", file)
-    data, stats = process_historical_html(file)
+    file_hash = compute_file_sha256(file)
+    if file_hash in cache:
+      data, stats = cache[file_hash]
+      cache_hits += 1
+    else:
+      data, stats = process_historical_html(file)
+    updated_cache[file_hash] = (data, stats)
     all_data.extend(data)
     for k in total_stats:
       total_stats[k] += stats.get(k, 0)
+
+  if cache_hits < len(html_files) or len(updated_cache) != len(cache):
+    with open(HTML_PARSE_CACHE_FILE, 'wb') as f:
+      pickle.dump({'sig': cache_sig, 'entries': updated_cache}, f)
+  logger.info(
+      "HTML parse complete (%d cached, %d parsed).",
+      cache_hits,
+      len(html_files) - cache_hits,
+  )
 
   if not all_data:
     logger.warning("No historical data found.")
@@ -368,7 +408,7 @@ def main(args):
 
   # 1. Strict Deduplication (same link, price, date)
   len_before = len(df)
-  df.drop_duplicates(subset=['Listing_Link', 'Price', 'Date'], inplace=True)
+  df = df.drop_duplicates(subset=['Listing_Link', 'Price', 'Date'])
   logger.info("Dropped %d strict duplicates.", len_before - len(df))
 
   # 2. Content Deduplication (Address-aware)
@@ -391,7 +431,7 @@ def main(args):
 
   # Finalize
   df['Date'] = pd.to_datetime(df['Date'], errors='coerce', utc=True)
-  df.sort_values('Date', inplace=True)
+  df = df.sort_values('Date')
   df.to_csv(DATABASE_OUTPUT_FILE, sep='\t', index=False)
   logger.info("Saved %d records to %s.", len(df), DATABASE_OUTPUT_FILE)
 
