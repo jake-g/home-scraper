@@ -14,7 +14,8 @@ if ($UpgradeDeps -or -not (Test-Path $pipStamp) -or ((Get-Date) - (Get-Item $pip
 
 # Run unit tests
 Write-Host "Running unit tests..." -ForegroundColor Cyan
-python -m pytest tests/ | Tee-Object -FilePath "logs\unit_tests.log"
+python -m pytest tests/ --basetemp="$PSScriptRoot\.pytest_tmp" | Tee-Object -FilePath "logs\unit_tests.log"
+if ($LASTEXITCODE -ne 0) { throw "Unit tests failed with exit code $LASTEXITCODE" }
 
 # Run pre-commit checks
 Write-Host "Running pre-commit checks..." -ForegroundColor Cyan
