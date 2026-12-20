@@ -46,7 +46,7 @@ The scraper uses a stable pagination system to minimize file churn in git:
 ## Latest Report
 <!-- REPORT_START -->
 ### Latest Data Summary
-Generated on: 2026-12-13 03:31
+Generated on: 2026-12-20 03:30
 
 #### Data Coverage
 - **Total Emails Cached**: **3103796** (Source: `.email_cache.tsv`)
