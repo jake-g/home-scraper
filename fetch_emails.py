@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 
 # IMAP Settings
 IMAP_SERVER = 'imap.gmail.com'
-MAILBOX_NAME = 'inbox'
+MAILBOX_NAME = os.getenv('EMAIL_MAILBOX', 'For Sale').strip() or 'For Sale'
 
 # Search criteria
 TO_ALLOWED = ['seattle.housing.feed@gmail.com']
@@ -303,7 +303,11 @@ def fetch_email_messages(
   try:
     mail = imaplib.IMAP4_SSL(IMAP_SERVER)
     mail.login(username, password)
-    mail.select(MAILBOX_NAME)
+    mailbox = (f'"{MAILBOX_NAME}"' if ' ' in MAILBOX_NAME and
+               not MAILBOX_NAME.startswith('"') else MAILBOX_NAME)
+    status, _ = mail.select(mailbox)
+    if status != 'OK':
+      raise RuntimeError(f'Could not select mailbox {MAILBOX_NAME}')
   except Exception as e:
     logger.error("Failed to connect or login to IMAP: %s", e)
     return

@@ -45,6 +45,7 @@ Content-Type: text/html
 
   assert len(all_messages) == 2
   assert all_messages[0]['Subject'] == 'New Zillow Listings'
+  mock_imap_connection.select.assert_called_once_with('"For Sale"')
 
 def test_parse_housing_email_message():
   msg = email.message.Message()
